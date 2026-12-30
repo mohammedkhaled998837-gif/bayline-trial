@@ -17,6 +17,7 @@ from typing import TextIO
 from bayline.cli.commands.kit import (
     Context,
     ExitStatus,
+    local_calendar_day,
     local_instant,
     non_negative_int,
     write_json,
@@ -175,8 +176,8 @@ def _export_promises(context: Context, args: argparse.Namespace, out: TextIO) ->
     rows = promise_rows(
         context.database,
         args.facility_id,
-        start=local_instant(context, args.start).date(),
-        end=local_instant(context, args.end).date(),
+        start=local_calendar_day(context, args.start),
+        end=local_calendar_day(context, args.end),
         carrier_id=args.carrier_id,
     )
     _write(args.target, promise_csv(rows), force=args.force)

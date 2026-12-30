@@ -54,7 +54,8 @@ def test_a_second_departure_is_refused_and_the_invoice_is_untouched(site: Path) 
     # The trailer did arrive; it had already left. Saying "no recorded arrival" sent an
     # operator looking for an arrival that was on the screen, so the refusal names the
     # departure it found instead.
-    assert "already left at 2026-03-03T12:00:00+00:00" in err
+    # The departure was keyed at noon on the site's clock; the refusal names the instant.
+    assert "already left at 2026-03-03T10:00:00+00:00" in err
     assert visits(site, facility_id) == before
     invoice = payload(cli(site, "--json", "invoice", "show", "--id", invoice_id)[1])
     assert invoice["total_cents"] == 5000

@@ -7,6 +7,7 @@ the same typed failure and exit status as a bad value deeper in the domain.
 from __future__ import annotations
 
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 from bayline.cli.context import Context
 from bayline.clock import parse_instant, parse_local_instant
@@ -27,6 +28,19 @@ def local_instant(context: Context, text: str) -> datetime:
     """Read an instant argument in the zone the operator asked for."""
 
     return instant(text, zone=context.zone)
+
+
+def local_calendar_day(context: Context, text: str) -> date:
+    """Read a calendar day in the zone the command works in.
+
+    A bare day is that day. A full instant is read in the site's zone and then taken
+    as the day it falls on there, so midnight in Cairo is the first of June and not
+    the last of May.
+    """
+
+    if "T" not in text and " " not in text:
+        return local_day(text)
+    return instant(text, zone=context.zone).astimezone(ZoneInfo(context.zone)).date()
 
 
 def local_day(text: str) -> date:

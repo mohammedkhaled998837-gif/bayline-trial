@@ -17,7 +17,11 @@ def booked_day(site: Path) -> str:
 
     facility_id, carrier_id = bayline_cli.site_ids(site)
     door_id = bayline_cli.add_door(site, facility_id)
-    bayline_cli.book_and_advance(site, facility_id, carrier_id, "cancelled", door_id=door_id)
+    # Both booked on UTC, so the sheet has to move them to the site's clock: 10:00 and
+    # 12:00 UTC are 12:00 and 14:00 at the yard.
+    bayline_cli.book_and_advance(
+        site, facility_id, carrier_id, "cancelled", door_id=door_id, zone="UTC"
+    )
     bayline_cli.book_and_advance(
         site,
         facility_id,
@@ -25,6 +29,7 @@ def booked_day(site: Path) -> str:
         door_id=door_id,
         start="2026-03-02T12:00:00",
         end="2026-03-02T13:00:00",
+        zone="UTC",
     )
     return facility_id
 

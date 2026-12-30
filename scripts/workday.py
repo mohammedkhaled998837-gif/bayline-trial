@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,6 +28,11 @@ ROOT = Path(__file__).resolve().parents[1]
 STEP = ["uv", "run", "--locked", "--directory", str(ROOT), "bayline"]
 START = "2026-03-02T10:00:00"
 END = "2026-03-02T18:00:00"
+# The contract's terms, so the charge can be worked out here instead of read back off the bill.
+FREE_MINUTES = 60
+INCREMENT_MINUTES = 60
+PER_INCREMENT_CENTS = 48000
+SOUTH_CAP = "1000.00"
 
 
 def run(database: Path, *arguments: str) -> dict[str, object]:
@@ -81,6 +87,26 @@ def _refused(database: Path, *arguments: str) -> bool:
         check=False,
     )
     return completed.returncode != 0
+
+
+def detention_charge(
+    dwell_minutes: int,
+    *,
+    free_minutes: int = FREE_MINUTES,
+    increment_minutes: int = INCREMENT_MINUTES,
+    rate_cents: int = PER_INCREMENT_CENTS,
+    cap_cents: int | None = None,
+) -> int:
+    """Price a stay from the contract's bands, the way the desk works it out on paper.
+
+    The free window comes off first, what is left is charged in whole increments, and the cap
+    is the most one visit can cost however long it stays.
+    """
+
+    chargeable = max(0, dwell_minutes - free_minutes)
+    increments = -(-chargeable // increment_minutes)  # rounded up, never down
+    charge = increments * rate_cents
+    return charge if cap_cents is None else min(charge, cap_cents)
 
 
 def _term_days(shown: dict[str, object]) -> int:
@@ -181,6 +207,267 @@ def _write_off_and_refund(
     ]
 
 
+def _dispute_on_a_bill(database: Path, invoice_id: str) -> list[tuple[str, int, int]]:
+    """A dispute accepted with a credit lowers the bill by exactly the credit."""
+
+    before = int(run(database, "invoice", "show", "--id", invoice_id)["outstanding_cents"])
+    dispute = run(
+        database, "dispute", "open", "--invoice", invoice_id, "--reason", "detention overcharged"
+    )
+    run(
+        database,
+        "dispute",
+        "accept",
+        "--id",
+        str(dispute["id"]),
+        "--credit",
+        "5.00",
+        "--note",
+        "one hour was ours",
+    )
+    after = int(run(database, "invoice", "show", "--id", invoice_id)["outstanding_cents"])
+    return [("an accepted dispute takes its credit off the bill", before - 500, after)]
+
+
+def _second_carrier(
+    database: Path, facility: object, acme_invoice: str
+) -> list[tuple[str, int, int]]:
+    """A second carrier billed at the same yard, so one report has to carry both."""
+
+    other = run(database, "carrier", "add", "--code", "BOLT", "--name", "Bolt Freight")["id"]
+    door = run(
+        database,
+        "door",
+        "add",
+        "--facility",
+        str(facility),
+        "--code",
+        "D2",
+        "--kind",
+        "dock",
+        "--trailer-limit-ft",
+        "53",
+    )["id"]
+    contract = run(
+        database,
+        "contract",
+        "add",
+        "--facility",
+        str(facility),
+        "--carrier",
+        str(other),
+        "--code",
+        "STD",
+        "--from",
+        "2026-01-01T00:00:00",
+        "--free-minutes",
+        "60",
+        "--per-diem",
+        "480.00",
+        "--increment-minutes",
+        "60",
+    )["id"]
+    run(database, "contract", "activate", "--id", str(contract))
+    appointment = run(
+        database,
+        "appointment",
+        "add",
+        "--facility",
+        str(facility),
+        "--carrier",
+        str(other),
+        "--kind",
+        "live",
+        "--start",
+        "2026-03-04T08:00:00",
+        "--end",
+        "2026-03-04T12:00:00",
+        "--door",
+        str(door),
+        "--allow-past",
+    )["id"]
+    for status in ("confirmed", "checked_in"):
+        run(database, "appointment", "advance", "--id", str(appointment), "--status", status)
+    for kind, at in (("arrival", "2026-03-04T08:00:00"), ("departure", "2026-03-04T13:00:00")):
+        run(
+            database,
+            "gate",
+            "record",
+            "--facility",
+            str(facility),
+            "--carrier",
+            str(other),
+            "--trailer",
+            "TRL-3",
+            "--kind",
+            kind,
+            "--at",
+            at,
+            "--appointment",
+            str(appointment),
+        )
+    bill = run(
+        database,
+        "invoice",
+        "draft",
+        "--facility",
+        str(facility),
+        "--carrier",
+        str(other),
+        "--start",
+        "2026-03-01T00:00:00",
+        "--end",
+        "2026-04-01T00:00:00",
+    )
+    run(database, "invoice", "issue", "--id", str(bill["id"]))
+    accounts = run(database, "report", "credit-limits")
+    sites = run(database, "report", "portfolio", "--as-of", "2027-06-01T00:00:00")
+    site = next(row for row in sites if row["code"] == "NORTH")
+    both = int(run(database, "invoice", "show", "--id", acme_invoice)["outstanding_cents"]) + int(
+        run(database, "invoice", "show", "--id", str(bill["id"]))["outstanding_cents"]
+    )
+    return [
+        (
+            "one report carries both carriers",
+            2,
+            sum(1 for row in accounts if row["code"] in {"ACME", "BOLT"}),
+        ),
+        ("the site's outstanding is both bills together", both, int(site["outstanding_cents"])),
+    ]
+
+
+def site_total(database: Path) -> int:
+    """What one site is owed, added up from the bills themselves."""
+
+    sites = run(database, "report", "portfolio", "--as-of", "2027-06-01T00:00:00")
+    return int(next(row for row in sites if row["code"] == "NORTH")["outstanding_cents"])
+
+
+def _month_close(
+    database: Path, facility: object, where: Path, owed_cents: int
+) -> list[tuple[str, int, int]]:
+    """The month close writes its pages, and the cover names what the site is owed."""
+
+    folder = where / "close"
+    run(
+        database,
+        "report",
+        "close",
+        "--facility",
+        str(facility),
+        "--month",
+        "2026-12",
+        "--out",
+        str(folder),
+    )
+    pages = sorted(path.name for path in folder.glob("*")) if folder.exists() else []
+    cover = folder / "cover.txt"
+    text = cover.read_text() if cover.exists() else ""
+    stated = re.search(r"\$([\d,]+\.\d\d)", text)
+    return [
+        ("the month close writes its pages", 1, 1 if len(pages) >= 5 else 0),
+        (
+            "the cover names what the site is owed",
+            owed_cents,
+            round(float(stated.group(1).replace(",", "")) * 100) if stated else 0,
+        ),
+    ]
+
+
+def _clock_change(
+    database: Path, carrier: object
+) -> tuple[list[tuple[str, int, int]], list[tuple[str, int, int]]]:
+    """A stay that spans the April clock change, read on the yard's own clock.
+
+    Egypt turns its clocks at midnight on the last Friday of April, so a trailer that
+    arrives at 22:00 on the Thursday and leaves at 21:00 on the Friday is on site for
+    twenty-two hours and not the twenty-three the wall clock counts. Read on UTC the same
+    two times are an hour longer and the bill is one increment too big.
+    """
+
+    facility = run(
+        database,
+        "facility",
+        "add",
+        "--code",
+        "DST",
+        "--name",
+        "Clock Yard",
+        "--timezone",
+        "Africa/Cairo",
+    )["id"]
+    contract = run(
+        database,
+        "contract",
+        "add",
+        "--facility",
+        str(facility),
+        "--carrier",
+        str(carrier),
+        "--code",
+        "STD",
+        "--from",
+        "2026-01-01T00:00:00",
+        "--free-minutes",
+        "0",
+        "--per-diem",
+        "10.00",
+        "--increment-minutes",
+        "60",
+    )["id"]
+    run(database, "contract", "activate", "--id", str(contract))
+    # No booking: a stay this long is past the window a booking allows, and the gate is
+    # where the yard records what actually happened.
+    arrival, departure = "2026-04-23T22:00:00", "2026-04-24T21:00:00"
+    for kind, at in (("arrival", arrival), ("departure", departure)):
+        run(
+            database,
+            "gate",
+            "record",
+            "--facility",
+            str(facility),
+            "--carrier",
+            str(carrier),
+            "--trailer",
+            "TRL-9",
+            "--kind",
+            kind,
+            "--at",
+            at,
+        )
+    visits = run(
+        database,
+        "gate",
+        "visits",
+        "--facility",
+        str(facility),
+        "--start",
+        "2026-04-01T00:00:00",
+        "--end",
+        "2026-05-01T00:00:00",
+    )
+    dwell = int(visits[0]["dwell_minutes"])
+    april = run(
+        database,
+        "invoice",
+        "draft",
+        "--facility",
+        str(facility),
+        "--carrier",
+        str(carrier),
+        "--start",
+        "2026-04-01T00:00:00",
+        "--end",
+        "2026-05-01T00:00:00",
+    )
+    charged = int(run(database, "invoice", "show", "--id", str(april["id"]))["total_cents"])
+    by_hand = detention_charge(22 * 60, free_minutes=0, increment_minutes=60, rate_cents=1000)
+    return (
+        [("a stay over the April clock change, from the bands", by_hand, charged)],
+        [("its length on the yard's own clock", 22 * 60, dwell)],
+    )
+
+
 def _second_yard(database: Path, carrier: object) -> tuple[str, str, str]:
     """A second site with one visit that ends after midnight on the last day of March.
 
@@ -230,6 +517,8 @@ def _second_yard(database: Path, carrier: object) -> tuple[str, str, str]:
         "480.00",
         "--increment-minutes",
         "60",
+        "--max-per-diem",
+        SOUTH_CAP,
     )["id"]
     run(database, "contract", "activate", "--id", str(contract))
     appointment = run(
@@ -411,8 +700,11 @@ def main() -> int:
         "goodwill",
     )
 
-    south, _door, _appointment = _second_yard(database, carrier)
+    south, _door, month_end_appointment = _second_yard(database, carrier)
     promise_rows = _promise_and_letter(database, facility, invoice_id)
+    dispute_rows = _dispute_on_a_bill(database, invoice_id)
+    second_carrier_rows = _second_carrier(database, facility, invoice_id)
+    close_rows: list[tuple[str, int, int]] = []
     shown = run(database, "invoice", "show", "--id", invoice_id)
     printed = page(database, invoice_id, where / "invoice.txt")
     due = re.search(r"Balance due\s+\$([\d,]+\.\d\d)", printed)
@@ -430,7 +722,11 @@ def main() -> int:
         "2027-07-01T00:00:00",
     )
 
-    expected = total - 10000 - int(credit["amount_cents"])
+    # The receipt, the credit note and the dispute's credit are all off the bill by now.
+    expected = total - 10000 - int(credit["amount_cents"]) - 500
+    close_rows.extend(_month_close(database, facility, where, site_total(database)))
+    # After the site total was taken: this yard leaves a bill of its own behind.
+    clock_money, clock_counts = _clock_change(database, carrier)
     march_lines = sum(int(line["amount_cents"]) for line in shown["lines"])
     march_south = _refused(
         database,
@@ -459,10 +755,22 @@ def main() -> int:
         "2026-05-01T00:00:00",
     )
     april_shown = run(database, "invoice", "show", "--id", str(april["id"]))
+    north_dwell = 480
+    south_dwell = 480
     money_rows = [
+        ("detention under the cap, from the bands", detention_charge(north_dwell), total),
+        (
+            "detention over the cap, from the bands",
+            detention_charge(south_dwell, cap_cents=100000),
+            int(run(database, "invoice", "show", "--id", str(april["id"]))["total_cents"]),
+        ),
         ("invoice total", total, total),
         ("the invoice's own lines added up", total, march_lines),
-        ("balance after the receipt and the credit", expected, int(shown["outstanding_cents"])),
+        (
+            "balance after the receipt, the credit and the dispute",
+            expected,
+            int(shown["outstanding_cents"]),
+        ),
         ("the printed page's balance due", expected, money(due.group(1))),
         ("the statement's closing balance", expected, int(statement["closing_balance_cents"])),
         (
@@ -475,13 +783,28 @@ def main() -> int:
             int(april_shown["total_cents"]),
             sum(int(line["amount_cents"]) for line in april_shown["lines"]),
         ),
+        *clock_money,
     ]
     count_rows = [
-        ("the April bill holds the month-end visit", 1, len(april_shown["lines"])),
+        (
+            "the April bill holds the month-end visit",
+            1,
+            len(
+                {
+                    line["description"].split(":")[0]
+                    for line in april_shown["lines"]
+                    if month_end_appointment in line["description"]
+                }
+            ),
+        ),
         ("the March bill at that yard was refused", 1, 1 if march_south else 0),
         *promise_rows,
         ("the due date is the issue date plus the term", 30, _term_days(shown)),
         *_write_off_and_refund(database, invoice_id, expected),
+        *dispute_rows,
+        *second_carrier_rows,
+        *close_rows,
+        *clock_counts,
     ]
     print(f"{'step':48} {'by hand':>12} {'program':>12}  ok")
     failures = 0
@@ -494,9 +817,7 @@ def main() -> int:
         failures += not ok
         print(f"{label:48} {hand:>12} {program:>12}  {'yes' if ok else 'NO'}")
     if not arguments.keep:
-        for path in where.glob("*"):
-            path.unlink()
-        where.rmdir()
+        shutil.rmtree(where, ignore_errors=True)
     else:
         print(f"database left at {database}")
     if failures:

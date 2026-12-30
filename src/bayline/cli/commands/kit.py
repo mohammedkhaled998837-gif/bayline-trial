@@ -12,7 +12,7 @@ allowed to reach for, so the answer to "what does a command need?" is one file.
 from __future__ import annotations
 
 from bayline.cli.context import Context
-from bayline.cli.parsing import local_instant, non_negative_int
+from bayline.cli.parsing import local_calendar_day, local_instant, non_negative_int
 from bayline.cli.render import moment, money, table, write_json, write_page
 from bayline.cli.writing import write_new
 from bayline.domain.days import day_text
@@ -33,6 +33,7 @@ __all__ = [
     "NotFoundError",
     "ValidationError",
     "day_text",
+    "local_calendar_day",
     "local_instant",
     "moment",
     "money",

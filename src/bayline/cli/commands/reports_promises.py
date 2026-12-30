@@ -17,7 +17,7 @@ from bayline.cli.commands.kit import (
     Context,
     ExitStatus,
     ValidationError,
-    local_instant,
+    local_calendar_day,
     money,
     table,
     write_json,
@@ -182,7 +182,7 @@ def _table(
 def _day(context: Context, text: str) -> date:
     """A window edge as the site's own calendar day."""
 
-    return local_instant(context, text).date()
+    return local_calendar_day(context, text)
 
 
 def _csv(rows: list[Promise]) -> str:

@@ -15,7 +15,9 @@ from tests.integration.cli_support import add_carrier, add_door, add_facility, c
 def site_with_a_carrier(site: Path) -> tuple[str, str, str]:
     """A facility, a carrier and a dock to book it into."""
 
-    facility_id = add_facility(site)
+    # A site on UTC, so the windows below read the way they are written: this file is
+    # about a refusal, not about a clock.
+    facility_id = add_facility(site, zone="UTC")
     carrier_id = add_carrier(site, code="ACME")
     return facility_id, carrier_id, add_door(site, facility_id, code="DOCK-1")
 

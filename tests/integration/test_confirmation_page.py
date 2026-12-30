@@ -17,7 +17,8 @@ def booked(site: Path) -> str:
 
     facility_id, carrier_id = bayline_cli.site_ids(site)
     door_id = bayline_cli.add_door(site, facility_id)
-    return bayline_cli.book_and_advance(site, facility_id, carrier_id, door_id=door_id)
+    # Booked on UTC, so the page has to do the work of moving it to the site's clock.
+    return bayline_cli.book_and_advance(site, facility_id, carrier_id, door_id=door_id, zone="UTC")
 
 
 def test_the_confirmation_names_the_window_on_the_site_clock(site: Path) -> None:

@@ -163,6 +163,8 @@ def test_the_days_are_counted_in_the_site_clock(site: Path) -> None:
     status, out, err = cli(
         site,
         "--json",
+        "--timezone",
+        "UTC",
         "report",
         "idle",
         "--facility",

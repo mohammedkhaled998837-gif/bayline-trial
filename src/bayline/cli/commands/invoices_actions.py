@@ -10,6 +10,7 @@ from bayline.cli.commands import invoice_views, reports_shared
 from bayline.cli.commands.kit import (
     Context,
     ExitStatus,
+    local_calendar_day,
     local_instant,
     moment,
     money,
@@ -380,7 +381,7 @@ def promise(context: Context, args: argparse.Namespace, out: TextIO) -> int:
         context.database,
         args.invoice_id,
         amount=args.amount,
-        promised_for=local_instant(context, args.promised_for).date(),
+        promised_for=local_calendar_day(context, args.promised_for),
         note=args.note,
         actor=context.actor,
     )

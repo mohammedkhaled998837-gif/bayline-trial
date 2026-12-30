@@ -39,6 +39,8 @@ import bayline.cli.commands.templates as template_commands
 from bayline import __version__
 from bayline.cli.context import Context
 from bayline.cli.render import dump
+from bayline.cli.zone import DEFAULT_ZONE, ENV_VAR
+from bayline.cli.zone import resolve as resolve_zone
 from bayline.error_reporting import DISABLED, Reporter, log_path_for
 from bayline.error_reporting import ENV_VAR as SENTRY_ENV_VAR
 from bayline.error_reporting import configure as configure_error_reporting
@@ -47,7 +49,6 @@ from bayline.observability import bind_context, clear_context, configure_logging
 from bayline.store.db import Database
 
 INTERNAL_FAILURE = "E_INTERNAL"
-DEFAULT_ZONE = "UTC"
 DEFAULT_ACTOR = "operator"
 
 
@@ -73,8 +74,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--timezone",
         default=None,
-        help=f"IANA zone used to read and print wall-clock times (default: $BAYLINE_TIMEZONE "
-        f"or '{DEFAULT_ZONE}')",
+        help=f"IANA zone used to read and print wall-clock times (default: ${ENV_VAR}, or the "
+        f"zone of the site the command works on; '{DEFAULT_ZONE}' when neither is known)",
     )
     parser.add_argument(
         "--json",
@@ -143,7 +144,6 @@ def main(
         _report(error, as_json="--json" in words, out=stdout, err=stderr)
         return int(error.exit_status)
     actor = args.actor or os.environ.get("BAYLINE_ACTOR", DEFAULT_ACTOR)
-    zone = args.timezone or os.environ.get("BAYLINE_TIMEZONE", DEFAULT_ZONE)
     clear_context()
     bind_context(actor=actor, command=args.command or "help")
     logger.debug("command parsed")
@@ -160,6 +160,11 @@ def main(
             log_path=log_path_for(args.db or os.environ.get("BAYLINE_DB")),
         )
         with _open_database(args) as database:
+            zone = resolve_zone(
+                database,
+                requested=args.timezone,
+                facility_id=getattr(args, "facility_id", None),
+            )
             context = Context(database=database, actor=actor, zone=zone, as_json=args.json)
             return int(handler(context, args, stdout))
     except BaylineError as error:

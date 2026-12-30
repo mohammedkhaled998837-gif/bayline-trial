@@ -103,7 +103,7 @@ wheels = [
 
 [[package]]
 name = "bayline"
-version = "0.9.8"
+version = "0.9.11"
 source = { editable = "." }
 dependencies = [
     { name = "structlog" },

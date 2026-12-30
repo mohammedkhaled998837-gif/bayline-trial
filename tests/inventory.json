@@ -116,6 +116,7 @@
     "tests/integration/test_settle_dry_run.py": 3,
     "tests/integration/test_shipment_page.py": 2,
     "tests/integration/test_shipment_round_trip.py": 3,
+    "tests/integration/test_site_clock.py": 3,
     "tests/integration/test_slot_search.py": 5,
     "tests/integration/test_stale_drafts_report.py": 3,
     "tests/integration/test_statement_credit_position.py": 5,
@@ -246,7 +247,8 @@
     "tests/unit/test_version.py": 6,
     "tests/unit/test_worklist_order.py": 4,
     "tests/unit/test_write_offs.py": 14,
-    "tests/unit/test_writing.py": 4
+    "tests/unit/test_writing.py": 4,
+    "tests/unit/test_zone.py": 9
   },
   "guard_files": {
     "README.md": [

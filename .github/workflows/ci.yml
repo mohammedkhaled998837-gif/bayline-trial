@@ -69,6 +69,10 @@ jobs:
         # More rows than any report's cap, then every total against the same figure from SQL:
         # a report that reads the first page and prints its total is wrong and looks plausible.
         run: uv run --locked python scripts/scale_check.py
+      - name: Pricing sweep
+        # Every stay length priced under one contract: a longer stay never costs less, the free
+        # window costs nothing, and nothing passes the cap.
+        run: uv run --locked python scripts/pricing_sweep.py
       - name: Carrier filters
         # Each filtered report answers the same for a code and an id, and refuses a name that
         # is not there instead of quietly returning every carrier.

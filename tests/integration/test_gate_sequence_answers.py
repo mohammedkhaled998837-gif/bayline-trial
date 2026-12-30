@@ -17,7 +17,8 @@ from tests.integration.cli_support import add_carrier, add_facility, cli
 def site_ids(site: Path) -> tuple[str, str]:
     """A facility and a carrier with no other fixtures on them."""
 
-    return add_facility(site), add_carrier(site)
+    # A site on UTC, so the times below are the ones the refusals name back.
+    return add_facility(site, zone="UTC"), add_carrier(site)
 
 
 def gate(

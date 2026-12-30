@@ -46,8 +46,9 @@ def test_the_slot_search_skips_what_is_already_booked(site: Path) -> None:
     assert status == 0
     slots = json.loads(out)
     starts = [slot["start"] for slot in slots]
-    assert "2026-03-02T10:00:00Z" not in starts
-    assert "2026-03-02T11:00:00Z" in starts
+    # The booking is 10:00 on the site's clock, which is 08:00Z; the search answers in UTC.
+    assert "2026-03-02T08:00:00Z" not in starts
+    assert "2026-03-02T09:00:00Z" in starts
     assert slots[0]["free_doors"] == [door_id]
 
 

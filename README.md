@@ -58,7 +58,7 @@ Every command reads these from the environment; a flag on the command line wins.
 | --- | --- |
 | `BAYLINE_DB` | the site database every command opens |
 | `BAYLINE_ACTOR` | who is making the change, recorded in the audit trail |
-| `BAYLINE_TIMEZONE` | IANA zone used to read and print wall-clock times |
+| `BAYLINE_TIMEZONE` | IANA zone used to read and print wall-clock times (default: the site's own zone) |
 | `BAYLINE_LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` (default), `ERROR`, `CRITICAL` |
 | `BAYLINE_REMINDER_DIR` | where `invoice remind` writes its letters when `--out` is absent |
 | `BAYLINE_SENTRY_DSN` | optional: also report unexpected failures to a Sentry project |
@@ -95,7 +95,10 @@ bayline appointment add --facility <facility-id> --carrier <carrier-id> \
 ```
 
 Add `--json` anywhere for machine-readable output. Times without an offset are
-read in `--timezone` (default `UTC`); stored instants are always UTC.
+read on the site's own clock, and printed on it: the zone is a property of the yard,
+not a setting to remember. `--timezone` and `$BAYLINE_TIMEZONE` override it, which is
+what to reach for when one database holds sites in different zones. Stored instants are
+always UTC, and JSON carries both the instant and the site's reading of it.
 
 ## A day at the dock
 

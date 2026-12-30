@@ -6,6 +6,44 @@ semantic versioning.
 
 ## [Unreleased]
 
+## [0.9.11] - 2026-12-30
+
+### Fixed
+
+- Every command reads and prints wall-clock times on the site's own clock. A command that
+  works on a site and was given no `--timezone` used to read its times on UTC, so a yard in
+  Cairo had its day moved by two hours, and a stay that spans the April clock change was
+  billed an hour long: 230.00 where the contract bands give 220.00. The zone now comes from
+  the database, `--timezone` and `$BAYLINE_TIMEZONE` still win, and a database holding sites
+  in more than one zone leaves the choice to the operator.
+- A day argument is read as a calendar day rather than as an instant, so `invoice promise
+  --for`, `report promises` and the promise export no longer name the day before.
+- The day of work prices a stay over the April clock change from the contract's bands.
+
+## [0.9.10] - 2026-12-30
+
+### Added
+
+- The day of work now walks a whole yard month, not one bill: two carriers appear in a single
+  report and their site outstanding adds up to both bills, a disputed line stops an invoice and
+  the credit it leaves is carried into the balance, and the month close prints its pages with
+  the cover naming the same total the pages add up to.
+
+## [0.9.9] - 2026-12-30
+
+### Added
+
+- The day of work works the detention charge out from the contract's bands, by hand, for two
+  visits: one under the cap (7 increments of 480.00 = 3,360.00) and one that passes it (the
+  same stay capped at 1,000.00). The script compares each figure with the bill the program
+  raised, so the pricing is measured rather than read back off its own output.
+
+### Added
+
+- `scripts/pricing_sweep.py` prices every stay length from one hour to four days under one
+  contract and checks the shape of the answer: a longer stay never costs less, an hour inside
+  the free window costs nothing, and no quote passes the daily cap. It runs in CI.
+
 ## [0.9.8] - 2026-12-30
 
 ### Fixed

@@ -6,7 +6,7 @@ Global options come before the command:
 | --- | --- |
 | `--db PATH` | site database (default `$BAYLINE_DB`) |
 | `--actor NAME` | who is making the change, recorded in the audit trail (default `$BAYLINE_ACTOR`, else `operator`) |
-| `--timezone ZONE` | IANA zone used to read and print wall-clock times (default `$BAYLINE_TIMEZONE`, else `UTC`) |
+| `--timezone ZONE` | IANA zone used to read and print wall-clock times (default `$BAYLINE_TIMEZONE`, else the zone of the site the command works on; `UTC` only when the database holds sites in more than one zone and the command names none) |
 | `--json` | print JSON instead of a table |
 | `--version` | print the version |
 

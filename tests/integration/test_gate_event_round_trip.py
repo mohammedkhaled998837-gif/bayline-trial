@@ -98,7 +98,8 @@ def test_a_correction_travels_with_the_events(site: Path, tmp_path: Path) -> Non
     status, out, err = cli(site, "--json", "gate", "visits", "--facility", second, *WINDOW)
     assert status == 0, err
     (visit,) = json.loads(out)
-    assert visit["departure_at"].startswith("2026-03-02T18:00:00")
+    # Keyed at 18:00 on the site's clock, which the visit carries as 16:00Z.
+    assert visit["departure_at"].startswith("2026-03-02T16:00:00")
 
 
 def test_a_window_with_no_events_writes_only_the_header(site: Path, tmp_path: Path) -> None:

@@ -30,8 +30,8 @@ def build_monday(site: Path) -> str:
         facility_id,
         carrier_id,
         door_id=door_id,
-        start="2026-03-02T04:00:00",
-        end="2026-03-02T05:00:00",
+        start="2026-03-02T06:00:00",
+        end="2026-03-02T07:00:00",
     )
     assert status == 0, err
     return facility_id

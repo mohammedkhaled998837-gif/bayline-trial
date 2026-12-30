@@ -22,14 +22,14 @@ def build_monday(site: Path) -> str:
     facility_id, carrier_id = bayline_cli.site_ids(site)
     door_id = bayline_cli.add_door(site, facility_id)
     bayline_cli.set_hours(site, facility_id, "Monday=06:00-08:00")
-    # Read in UTC by default: 04:00Z is the 06:00 the site opens on its clock.
+    # Read on the site's own clock: the first hour it is open.
     status, _, err = bayline_cli.book_at(
         site,
         facility_id,
         carrier_id,
         door_id=door_id,
-        start="2026-03-02T04:00:00",
-        end="2026-03-02T05:00:00",
+        start="2026-03-02T06:00:00",
+        end="2026-03-02T07:00:00",
     )
     assert status == 0, err
     return facility_id

@@ -254,10 +254,12 @@ def record_gate(
     kind: str,
     at: str,
     appointment_id: str | None = None,
+    zone: str | None = None,
 ) -> tuple[int, str, str]:
     """Record a gate event through the CLI."""
 
     arguments = [
+        *(["--timezone", zone] if zone is not None else []),
         "gate",
         "record",
         *site_flags(facility_id, carrier_id),
@@ -298,12 +300,14 @@ def book_at(
     end: str,
     door_id: str | None = None,
     shipment_id: str | None = None,
+    zone: str | None = None,
     as_json: bool = False,
 ) -> tuple[int, str, str]:
     """Book a live window at an exact time, optionally against a shipment."""
 
     arguments = [
         *(["--json"] if as_json else []),
+        *(["--timezone", zone] if zone is not None else []),
         "appointment",
         "add",
         "--facility",
@@ -334,11 +338,19 @@ def book_and_advance(
     door_id: str | None = None,
     start: str = "2026-03-02T10:00:00",
     end: str = "2026-03-02T11:00:00",
+    zone: str | None = None,
 ) -> str:
     """Book a window, move it to ``status``, and return the appointment id."""
 
     code, out, err = book_at(
-        site, facility_id, carrier_id, door_id=door_id, start=start, end=end, as_json=True
+        site,
+        facility_id,
+        carrier_id,
+        door_id=door_id,
+        start=start,
+        end=end,
+        zone=zone,
+        as_json=True,
     )
     assert code == 0, err
     appointment_id = json.loads(out)["id"]
