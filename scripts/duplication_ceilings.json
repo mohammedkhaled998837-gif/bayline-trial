@@ -1,0 +1,6 @@
+{
+  "_note": "Ceilings only ratchet down, and a ratchet stops at a round number with room to work. Measured when the credit notes, the shared import runner and the one carrier status handler landed: 0.4082 duplicate lines, 153 repeated blocks, 8 similar function pairs. Measured again after the invoice-line writer and the shared visit builder: 0.4077 / 139 / 7, which is inside these ceilings with room to spare.",
+  "duplicate_line_ratio": 0.409,
+  "repeated_blocks": 155,
+  "similar_function_pairs": 9
+}

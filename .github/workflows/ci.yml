@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install the locked set
+        run: uv sync --locked --extra dev --extra observability
+      - name: Lint
+        run: uv run --locked ruff check src tests
+      - name: Format
+        run: uv run --locked ruff format --check src tests
+      - name: Type check
+        run: uv run --locked mypy
+      # The same security rules, from the linter the project already runs, so the
+      # build has one toolchain and the exemptions live in pyproject.toml beside
+      # the reason for them.
+      - name: Security lint
+        run: uv run --locked ruff check --select S src
+      - name: Second opinion lint
+        run: uv run --locked pylint src/bayline
+      # Everything above ran in the environment uv built from the lock file. This
+      # step builds an empty virtualenv instead, installs the package into it with
+      # every extra, and runs the suite there: a dependency left out of the extras
+      # or a module that only imports because something else pulled it in fails
+      # here and nowhere else.
+      - name: Install from scratch
+        run: uv run --locked python scripts/fresh_install.py
+      # Informational on purpose: the numbers are printed on every run and the
+      # ceilings live in the script, but a red ratio does not fail the build. The
+      # ceilings sit where the abstractions would have to be broken to reach
+      # them, so failing here forever would only teach people to ignore CI. Every
+      # other step in this job is blocking.
+      - name: Duplication report (informational)
+        continue-on-error: true
+        run: uv run --locked python scripts/duplication_check.py src tests
+      # CI-only: it needs the network to read the vulnerability database, and the
+      # machine that cuts a tag may have none, so it blocks this workflow and not
+      # the release. It audits the packages a site installs, not the toolchain that
+      # builds them, so a development-only finding cannot turn the build red.
+      - name: pip-audit over the runtime dependencies
+        run: uv run --locked python scripts/audit_runtime.py
+      - name: Tests
+        run: >-
+          uv run --locked pytest --ignore=tests/integration/test_command_sweep.py
+          --cov=bayline --cov-report=term-missing --cov-fail-under=94
+      - name: Command sweep
+        run: uv run --locked pytest -q tests/integration/test_command_sweep.py
+      - name: Day of work
+        # A first morning, on an empty database, in the order the README gives: the numbers on
+        # the page, the invoice and the statement have to agree before this passes.
+        run: uv run --locked python scripts/workday.py
+      - name: Scale check
+        # More rows than any report's cap, then every total against the same figure from SQL:
+        # a report that reads the first page and prints its total is wrong and looks plausible.
+        run: uv run --locked python scripts/scale_check.py
+      - name: Carrier filters
+        # Each filtered report answers the same for a code and an id, and refuses a name that
+        # is not there instead of quietly returning every carrier.
+        run: uv run --locked python scripts/customer_filter_check.py
+
+  tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install the locked set
+        run: uv sync --locked --extra dev --extra observability
+      - name: Tests against the pinned set
+        run: uv run --locked pytest
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t bayline:ci .
+      - name: Smoke test the image
+        run: docker run --rm bayline:ci --version

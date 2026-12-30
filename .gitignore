@@ -1,0 +1,47 @@
+# Local environments
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+
+# Python build and cache output
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.eggs/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.tox/
+.hypothesis/
+
+# Editors and OS noise
+.DS_Store
+*.swp
+*.swo
+*~
+*.orig
+*.rej
+
+# Logs and runtime state
+*.log
+*.jsonl
+*.sqlite
+*.sqlite3
+*.db
+
+# Internal working notes never belong in the product tree
+STATE.md
+TODO.md
+PLAN.md
+NOTES.md
+SCRATCH.md
+
+.venv

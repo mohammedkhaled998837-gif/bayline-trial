@@ -1,0 +1,14 @@
+services:
+  bayline:
+    build: .
+    image: bayline:local
+    environment:
+      BAYLINE_DB: /data/site.db
+      BAYLINE_ACTOR: operator
+      BAYLINE_TIMEZONE: UTC
+    volumes:
+      - bayline-data:/data
+    command: ["--help"]
+
+volumes:
+  bayline-data:
